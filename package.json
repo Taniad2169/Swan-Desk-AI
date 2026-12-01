@@ -2,7 +2,20 @@
   "name": "swandesk-ai",
   "private": true,
   "type": "module",
+  "imports": {
+    "#blobs": {
+      "test": "./tests/mock-blobs.mjs",
+      "default": "./netlify/lib/blobs.mjs"
+    },
+    "#auth": {
+      "test": "./tests/mock-auth.mjs",
+      "default": "./netlify/lib/auth.mjs"
+    }
+  },
   "dependencies": {
     "@netlify/blobs": "^11.1.10"
+  },
+  "scripts": {
+    "test": "node --conditions=test tests/security-test.mjs"
   }
 }

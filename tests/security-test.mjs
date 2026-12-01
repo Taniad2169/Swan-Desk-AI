@@ -1,9 +1,9 @@
 process.env.SD_VAULT_KEY="test-vault-key-0123456789abcdef";
-import admin from "./netlify/functions/sd-admin.mjs";
-import partnerApi from "./netlify/functions/sd-partner.mjs";
-import client from "./netlify/functions/sd-client.mjs";
-import * as core from "./netlify/lib/core.mjs";
-import { raw } from "./netlify/lib/mock.mjs";
+import admin from "../netlify/functions/sd-admin.mjs";
+import partnerApi from "../netlify/functions/sd-partner.mjs";
+import client from "../netlify/functions/sd-client.mjs";
+import * as core from "../netlify/lib/core.mjs";
+import { raw } from "./mock-blobs.mjs";
 const call=async(fn,user,body)=>{const r=await fn(new Request("https://swandesk-ai.netlify.app/.netlify/functions/x",{method:"POST",headers:{"x-test-user":user||"","content-type":"application/json"},body:JSON.stringify(body)}));return {status:r.status, body:await r.json().catch(()=>null)}};
 const ADMIN="thewebswann@gmail.com"; let pass=0, fail=0; const check=(name,ok,detail="")=>{ ok?pass++:fail++; console.log((ok?"PASS ":"FAIL ")+name+(detail?"  ["+detail+"]":"")); };
 
