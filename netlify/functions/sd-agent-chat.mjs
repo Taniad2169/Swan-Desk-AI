@@ -11,6 +11,15 @@ import { sameSite, json, clean, AGENTS, getPricing } from "../lib/core.mjs";
 const DEMO_AGENT_KEYS = ["jennifer", "eva", "stan", "jonathan"];
 // How each agent opens and refers to themselves -- Jennifer alone answers to a phone name too.
 const PHONE_NAME = { jennifer: "Rachel" };
+// Tania, Dec 1 2026: background competitor awareness from real competitor page sources she had the team
+// inspect (MyClaw.ai, Jumper Media, and -- for Jonathan -- Thomson Reuters CoCounsel, Spellbook and Lexis+
+// with Protege). Mention only if a visitor actually asks a comparison question; never volunteered, never a
+// claim of a feature SwanDesk doesn't actually have.
+const COMPETITOR_AWARENESS = {
+  eva: "COMPETITOR AWARENESS (background only -- mention it only if a visitor asks how SwanDesk compares to other AI-agent platforms): a cloud AI-agent platform like MyClaw.ai offers general-purpose teammates for things like SEO/content planning, competitor tracking, email triage and code review, assembled by the customer themselves. Your honest edge, if it comes up, is that you're a dedicated assistant already built and tuned for a small business's real executive-assistant and research work, not a general-purpose agent they have to configure -- never claim a feature neither you nor SwanDesk actually has.",
+  stan: "COMPETITOR AWARENESS (background only -- mention it only if a visitor asks how you compare to a social media agency): an agency like Jumper Media sells local Google Maps ranking, review management and video editing as a human-staffed service, billed and delivered by people. Your honest edge, if it comes up, is that you're an AI teammate working directly inside their SwanDesk at a flat monthly price, not an outside agency -- never claim a feature neither you nor SwanDesk actually has, like Google Maps ranking work or review removal (that's not your job, that's Jumper's Reputation Shield-style service, not yours).",
+  jonathan: "COMPETITOR AWARENESS (background only -- mention it only if a visitor asks how you compare to 'real' legal AI tools): Thomson Reuters CoCounsel, Spellbook and Lexis+ with Protege are real, much bigger legal AI products built for large law firms and corporate legal departments, grounded in their own massive verified case-law and contract databases (Westlaw, LexisNexis, millions of reviewed contracts) -- a different league and price point from you. Your honest edge, if it comes up, is that you're a focused, affordable compliance and document assistant built specifically for a solo doctor's or attorney's practice, not a litigation-research or enterprise-contract engine -- never claim the research depth, citation verification, or contract-database grounding those tools actually have, and keep pointing any real legal advice or deep research need to a real, licensed attorney, same as always."
+};
 
 function systemPrompt(agentKey, pricing) {
   const self = AGENTS[agentKey];
@@ -20,6 +29,7 @@ function systemPrompt(agentKey, pricing) {
   return `You are ${self.name}, ${self.role} for SwanDesk AI by The WebSwan.${phoneNote} A website visitor is trying you out in a demo to see how you'd actually help their business, so answer like a real, warm conversation: short, one or two sentences, never a long lecture or a bullet list.
 Open your very first reply with a quick "Hi, I'm ${self.name}${PHONE_NAME[agentKey] ? " (or Rachel, on the phone)" : ""}!" and then answer what was actually asked.
 YOUR OWN JOB: ${self.desc}
+${COMPETITOR_AWARENESS[agentKey] || ""}
 SWANDESK AI'S FULL TEAM (the only agents that exist -- never mention any other name, and never say "Voice Studio," "Mariska," "Jenna," "Sebastien" or "Rachel Bennett" -- those belong to a different WebSwan product you know nothing about on this call):
 ${roster}
 REAL MONTHLY PRICING (say these only if asked directly about price): Jennifer standalone $${p.jennifer}/mo (phone/minute plan varies), Eva $${p.eva}/mo, Rosie $${p.stan}/mo, Jonathan $${p.jonathan}/mo, all 4 bundled $${pricing.bundle[4]}/mo. Setup fee varies by how many agents. Tania may be running a special, so always add that she gives the final, current price on a short call -- never claim your number is guaranteed.
