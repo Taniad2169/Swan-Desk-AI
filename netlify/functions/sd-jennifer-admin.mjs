@@ -8,9 +8,9 @@
 // response for Tania to paste into the back office's "Live sync" settings (never put in code or an env var).
 // Every other action requires that same secret as a bearer token.
 import crypto from "node:crypto";
-import { getStore } from "@netlify/blobs";
+import { getStore } from "#blobs";
 
-const ALLOWED_ORIGINS = ["https://taniad2169.github.io"];
+const ALLOWED_ORIGINS = ["https://taniad2169.github.io", "https://swandesk-ai-demo.netlify.app", "https://main--swandesk-ai-demo.netlify.app"];
 function corsHeaders(req) {
   const o = req.headers.get("origin") || "";
   const h = { "Content-Type": "application/json", "Cache-Control": "no-store", "Vary": "Origin" };
@@ -49,6 +49,18 @@ export default async (req) => {
   if (origin && !ALLOWED_ORIGINS.includes(origin)) return json(403, { error: "Not allowed from this page." }, req);
 
   let b = {}; try { b = await req.json(); } catch (e) { return json(400, { error: "Bad request." }, req); }
+
+  // "intake" is the one action anyone on the public demo site can call, with no secret at all -- it's how
+  // the demo's own signup form quietly also drops a lead here for the back office to pick up (see "listLeads"
+  // below), instead of Tania having to retype every Formspree email by hand.
+  if (b.action === "intake") {
+    const name = clean(b.name, 120), biz = clean(b.business, 160), email = clean(b.email, 160), phone = clean(b.phone, 40), btype = clean(b.business_type, 80), interest = clean(b.interest, 300);
+    if (!name && !biz && !email) return json(400, { error: "Missing lead info." }, req);
+    const leads = (await store().get("leads", { type: "json" })) || [];
+    leads.push({ id: "L" + Date.now() + Math.random().toString(36).slice(2, 6), name, biz, email, phone, btype, interest, createdAt: new Date().toISOString() });
+    await store().setJSON("leads", leads.slice(-300));
+    return json(200, { ok: true }, req);
+  }
 
   // "setup" is the only action that can run without the admin secret already existing -- it's what CREATES it.
   // Once created, setup itself also requires it, same as everything else, so it can be re-run safely later
@@ -126,6 +138,17 @@ export default async (req) => {
   if (b.action === "remove") {
     const list = (await store().get("clients", { type: "json" })) || [];
     await store().setJSON("clients", list.filter((x) => x.id !== clean(b.id, 40)));
+    return json(200, { ok: true }, req);
+  }
+
+  if (b.action === "listLeads") {
+    const leads = (await store().get("leads", { type: "json" })) || [];
+    return json(200, { leads }, req);
+  }
+
+  if (b.action === "dismissLead") {
+    const leads = (await store().get("leads", { type: "json" })) || [];
+    await store().setJSON("leads", leads.filter((x) => x.id !== clean(b.id, 60)));
     return json(200, { ok: true }, req);
   }
 
