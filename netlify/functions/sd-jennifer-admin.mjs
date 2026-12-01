@@ -62,26 +62,36 @@ export default async (req) => {
     return json(200, { ok: true }, req);
   }
 
-  // "setup" is the only action that can run without the admin secret already existing -- it's what CREATES it.
-  // Once created, setup itself also requires it, same as everything else, so it can be re-run safely later
-  // (e.g. after a prompt change) without anyone else being able to trigger it.
+  // "setup" is the only action that can run without the admin secret already existing -- it's what CREATES
+  // it. Once FULLY created (setup-complete), setup itself also requires it, same as everything else, so it
+  // can be re-run safely later (e.g. after a prompt change) without anyone else being able to trigger it.
+  //
+  // Dec 1, 2026 fix: the old version wrote admin-secret to the store BEFORE the agent-name lookup that then
+  // failed (wrong default name), so a failed first run still silently created a secret nobody was ever shown
+  // -- every retry after that 401'd forever, since nothing could ever match a secret nobody has. Now nothing
+  // is persisted until the whole setup (agent found, tool created, tool attached) actually succeeds, and the
+  // secret-match gate below only applies once setup-complete says a run has actually gone all the way through.
   const adminSecret = await store().get("admin-secret");
+  const setupComplete = await store().get("setup-complete");
   const given = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (adminSecret && !sameSecret(given, adminSecret)) return json(401, { error: "Wrong or missing sync secret." }, req);
+  if (setupComplete && adminSecret && !sameSecret(given, adminSecret)) return json(401, { error: "Wrong or missing sync secret." }, req);
 
   if (b.action === "setup") {
     if (!process.env.CARTESIA_API_KEY) return json(503, { error: "CARTESIA_API_KEY isn't set in this site's Netlify environment variables yet. Add it (Cartesia multimediasite23 account), redeploy, then run setup again." }, req);
-    let secret = adminSecret;
-    if (!secret) { secret = crypto.randomBytes(24).toString("base64url"); await store().set("admin-secret", secret); }
-    let toolSecret = await store().get("tool-secret");
-    if (!toolSecret) { toolSecret = crypto.randomBytes(32).toString("base64url"); await store().set("tool-secret", toolSecret); }
+    const secret = adminSecret || crypto.randomBytes(24).toString("base64url");
+    const toolSecret = (await store().get("tool-secret")) || crypto.randomBytes(32).toString("base64url");
 
-    // Find Jennifer's SwanDesk demo agent by name (docs/ROADMAP.md: "Jennifer Kennedy - SwanDesk Demo").
-    const wantName = clean(b.agent_name, 120) || "Jennifer Kennedy - SwanDesk Demo";
+    // Find Jennifer's SwanDesk agent by name. Default matches what's actually in the Cartesia account as of
+    // Dec 1, 2026 ("Jennifer Moreau - WS...", on the +1 978 381 8982 number) rather than the placeholder name
+    // from an earlier plan that was never actually used. Exact match first, then a case-insensitive "contains"
+    // match, so a passed-in short name like "Jennifer Moreau" still finds the longer real one.
+    const wantName = clean(b.agent_name, 120) || "Jennifer Moreau";
     let agents = [];
     for (const path of ["/agents", "/v1/agents"]) { try { const d = await cart("GET", path + "?limit=100"); agents = Array.isArray(d) ? d : (d.data || d.agents || d.items || []); if (agents.length) break; } catch (e) {} }
-    const agentId = clean(b.agent_id, 80) || (agents.find((a) => a.name === wantName) || {}).id;
-    if (!agentId) return json(404, { error: `Couldn't find a Cartesia agent named "${wantName}". Pass agent_id directly, or rename the agent in Cartesia to match.` }, req);
+    let match = agents.find((a) => a.name === wantName);
+    if (!match) { const wl = wantName.toLowerCase(); match = agents.find((a) => a.name && a.name.toLowerCase().includes(wl)); }
+    const agentId = clean(b.agent_id, 80) || (match || {}).id;
+    if (!agentId) return json(404, { error: `Couldn't find a Cartesia agent matching "${wantName}". Pass agent_id directly, or check the exact name in Cartesia.` }, req);
 
     const toolBody = {
       type: "webhook", name: "get_office_info",
@@ -111,11 +121,16 @@ export default async (req) => {
       await cartTry("PATCH", "/v1/agents/" + encodeURIComponent(agentId), { config: { tools } });
     } catch (e) { return json(502, { error: "Tool created, but couldn't attach it to the agent: " + e.message }, req); }
 
+    // Only now, with everything actually in place, do we persist the secrets and mark setup complete.
+    await store().set("admin-secret", secret);
+    await store().set("tool-secret", toolSecret);
+    await store().set("setup-complete", "1");
+
     return json(200, { ok: true, agentId, toolId, syncSecret: secret, note: "Save this sync secret in the back office's Live sync settings now -- it is only shown this once." }, req);
   }
 
-  // Every action below this line needs the sync secret to already exist and match.
-  if (!adminSecret) return json(409, { error: "Live sync hasn't been set up yet. Run setup first." }, req);
+  // Every action below this line needs setup to have actually completed (not just to have been attempted).
+  if (!setupComplete) return json(409, { error: "Live sync hasn't been set up yet. Run setup first." }, req);
 
   if (b.action === "save") {
     const jnum = norm(b.jnum);
