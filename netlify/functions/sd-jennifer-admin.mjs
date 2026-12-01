@@ -103,12 +103,20 @@ export default async (req) => {
     };
     if (!toolBody.api_schema.url) return json(500, { error: "Couldn't work out this site's own URL (process.env.URL). Contact WebSwan support." }, req);
 
+    // Dec 1, 2026 fix #2: the tool-list fetch below had no page-size limit, so on an account with more than a
+    // handful of tools it could miss a tool we'd already created in an earlier run, making us POST a brand-new
+    // duplicate every time "setup" ran -- Cartesia then rejected the attach step with "Multiple tools use the
+    // name get_office_info", because the agent ended up with two tools sharing that name. Now the list fetch
+    // asks for up to 100 (same as the agent lookup above), AND, independently of whether that list is complete,
+    // the attach step below resolves every tool id already on the agent by actual name (not just by id) and
+    // drops every other one sharing our tool's name before re-adding the single one we're keeping.
+    let existing = [];
+    try { const l = await cartTry("GET", "/agents/tools?limit=100"); existing = Array.isArray(l) ? l : (l.data || l.tools || []); } catch (e) {}
+    const sameName = existing.filter((x) => x && x.name === toolBody.name).sort((x, y) => String(y.updated_at || y.created_at || "").localeCompare(String(x.updated_at || x.created_at || "")));
+
     let toolId;
     try {
-      let existing = [];
-      try { const l = await cartTry("GET", "/agents/tools"); existing = Array.isArray(l) ? l : (l.data || l.tools || []); } catch (e) {}
-      const same = existing.filter((x) => x && x.name === toolBody.name).sort((x, y) => String(y.updated_at || y.created_at || "").localeCompare(String(x.updated_at || x.created_at || "")));
-      if (same[0] && same[0].id) { const { type, ...patch } = toolBody; await cartTry("PATCH", "/agents/tools/" + same[0].id, patch); toolId = same[0].id; }
+      if (sameName[0] && sameName[0].id) { const { type, ...patch } = toolBody; await cartTry("PATCH", "/agents/tools/" + sameName[0].id, patch); toolId = sameName[0].id; }
       else { const t = await cartTry("POST", "/agents/tools", toolBody); toolId = t.id || (t.tool && t.tool.id); }
     } catch (e) { return json(502, { error: "Couldn't create/update the Cartesia tool: " + e.message }, req); }
     if (!toolId) return json(502, { error: "Cartesia didn't return a tool id." }, req);
@@ -116,7 +124,19 @@ export default async (req) => {
     try {
       const cur = await cartTry("GET", "/v1/agents/" + encodeURIComponent(agentId));
       const cfg = (cur.config || (cur.agent && cur.agent.config)) || {};
-      const tools = Array.isArray(cfg.tools) ? cfg.tools.filter((t) => (t.id || t) !== toolId) : [];
+      const attachedIds = Array.isArray(cfg.tools) ? cfg.tools.map((t) => t.id || t).filter(Boolean) : [];
+
+      // Name map from whatever the list fetch above found, PLUS a direct per-id lookup for any attached id that
+      // list didn't cover (belt-and-suspenders against an incomplete/paginated list response).
+      const nameById = new Map(existing.filter((x) => x && x.id).map((x) => [x.id, x.name]));
+      const unknownIds = attachedIds.filter((id) => id !== toolId && !nameById.has(id));
+      for (const id of unknownIds) {
+        try { const d = await cartTry("GET", "/agents/tools/" + id); nameById.set(id, d.name || (d.tool && d.tool.name)); } catch (e) {}
+      }
+
+      const tools = attachedIds
+        .filter((id) => id !== toolId && nameById.get(id) !== toolBody.name)
+        .map((id) => ({ id }));
       tools.push({ id: toolId });
       await cartTry("PATCH", "/v1/agents/" + encodeURIComponent(agentId), { config: { tools } });
     } catch (e) { return json(502, { error: "Tool created, but couldn't attach it to the agent: " + e.message }, req); }
