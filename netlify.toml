@@ -54,3 +54,8 @@
   to = "/404.html"
   status = 404
   force = true
+  # Allow the SwanDesk AI demo to be shown in an iframe on thewebswan.com (DIY embed). Modern browsers use this CSP, ignoring the X-Frame-Options above, for this one path only.
+[[headers]]
+  for = "/demo/*"
+  [headers.values]
+    Content-Security-Policy = "frame-ancestors 'self' https://www.thewebswan.com https://thewebswan.com"
