@@ -52,7 +52,7 @@ export default async (req) => {
     const adminSecret = await secrets().get("admin-secret");
     const given = (req.headers.get("authorization") || "").replace(/^Bearers+/i, "");
     if (!adminSecret || !sameSecret(given, adminSecret)) {
-      return json(401, { error: "Wrong or missing sync secret." }, req);
+      return json(401, { error: "Wrong or missing sync secret.", debug: { hasAdminSecret: !!adminSecret, adminSecretLen: (adminSecret||"").length, givenLen: given.length } }, req);
     }
     const email = clean(b.email, 200).trim();
     if (!email) return json(400, { error: "A client email is required to create a private demo link." }, req);
