@@ -81,11 +81,11 @@ export default async (req) => {
     const secret = adminSecret || crypto.randomBytes(24).toString("base64url");
     const toolSecret = (await store().get("tool-secret")) || crypto.randomBytes(32).toString("base64url");
 
-    // Find Jennifer's SwanDesk agent by name. Default matches what's actually in the Cartesia account as of
-    // Dec 1, 2026 ("Jennifer Moreau - WS...", on the +1 978 381 8982 number) rather than the placeholder name
-    // from an earlier plan that was never actually used. Exact match first, then a case-insensitive "contains"
-    // match, so a passed-in short name like "Jennifer Moreau" still finds the longer real one.
-    const wantName = clean(b.agent_name, 120) || "Jennifer Moreau";
+    // Find Jennifer's SwanDesk agent by name. Default matches the agent actually dedicated to SwanDesk
+    // trial clients as of Dec 16, 2026 ("Jennifer Kennedy", renamed from an unused agent for this purpose) --
+    // NOT "Jennifer Moreau", a separate multi-office WSMN agent on a different Cartesia number that this
+    // function must never touch. Exact match first, then a case-insensitive "contains" match.
+    const wantName = clean(b.agent_name, 120) || "Jennifer Kennedy";
     let agents = [];
     for (const path of ["/agents", "/v1/agents"]) { try { const d = await cart("GET", path + "?limit=100"); agents = Array.isArray(d) ? d : (d.data || d.agents || d.items || []); if (agents.length) break; } catch (e) {} }
     let match = agents.find((a) => a.name === wantName);
