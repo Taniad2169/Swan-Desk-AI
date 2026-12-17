@@ -15,7 +15,9 @@ const ALLOWED_ORIGINS = [
 
 const secrets = () => getStore({ name: "swandesk-jennifer", consistency: "strong" });
 const links = () => getStore({ name: "swandesk-demolinks", consistency: "strong" });
+const requests = () => getStore({ name: "swandesk-purchaserequests", consistency: "strong" });
 const linkKey = (id) => "link-" + id;
+const REQUESTS_KEY = "pending";
 
 function corsHeaders(req) {
   const o = req.headers.get("origin") || "";
@@ -90,6 +92,46 @@ export default async (req) => {
     }
     const { email: _omit, createdAt: _omit2, ...payload } = record;
     return json(200, { ok: true, payload }, req);
+  }
+
+  // A trial client on their own dashboard says "yes, I want to purchase" -- this records their
+  // demo-link id (and the profile already on file for it: business, contact, agents, etc.) so
+  // Tania can pull it up and create their real paying workspace (sd-admin "create") without
+  // re-typing anything the client already set up during the trial.
+  if (b.action === "requestPurchase") {
+    const id = clean(b.id, 40).trim();
+    if (!id) return json(400, { error: "Missing demo link id." }, req);
+    const record = await links().get(linkKey(id), { type: "json" });
+    if (!record) return json(404, { error: "This demo link is no longer valid. Please contact WebSwan for a new one." }, req);
+    const note = clean(b.note, 500);
+    const list = (await requests().get(REQUESTS_KEY, { type: "json" })) || [];
+    if (!list.some((r) => r.id === id && !r.done)) {
+      list.unshift({ id, business: record.business, contact: record.contact, email: record.email, phone: record.phone,
+        address: record.address, industry: record.industry, hours: record.hours, agents: record.agents || {},
+        note, requestedAt: new Date().toISOString(), done: false });
+    }
+    await requests().setJSON(REQUESTS_KEY, list.slice(0, 300));
+    return json(200, { ok: true, message: "Thank you! WebSwan will be in touch to get your real SwanDesk AI set up -- everything from this trial carries over automatically." }, req);
+  }
+
+  // Tania-side: list pending purchase requests, or mark one handled once she's created the real
+  // client workspace for it. Same admin-secret bearer as "create" above.
+  if (b.action === "listRequests" || b.action === "resolveRequest") {
+    const adminSecret = await secrets().get("admin-secret");
+    let given = req.headers.get("authorization") || ""; if (given.slice(0,7).toLowerCase() === "bearer ") given = given.slice(7); given = given.trim();
+    if (!adminSecret || !sameSecret(given, adminSecret)) {
+      return json(401, { error: "Wrong or missing sync secret." }, req);
+    }
+    const list = (await requests().get(REQUESTS_KEY, { type: "json" })) || [];
+    if (b.action === "listRequests") {
+      return json(200, { ok: true, requests: list.filter((r) => !r.done) }, req);
+    }
+    const id = clean(b.id, 40).trim();
+    const idx = list.findIndex((r) => r.id === id && !r.done);
+    if (idx === -1) return json(404, { error: "Request not found or already handled." }, req);
+    list[idx].done = true;
+    await requests().setJSON(REQUESTS_KEY, list);
+    return json(200, { ok: true }, req);
   }
 
   return json(400, { error: "Unknown action." }, req);
