@@ -58,4 +58,4 @@
 [[headers]]
   for = "/demo/*"
   [headers.values]
-    Content-Security-Policy = "frame-ancestors 'self' https://www.thewebswan.com https://thewebswan.com"
+    Content-Security-Policy = "frame-ancestors 'self' https://www.thewebswan.com https://thewebswan.com https://www.webswanmedianetwork.com https://webswanmedianetwork.com"
