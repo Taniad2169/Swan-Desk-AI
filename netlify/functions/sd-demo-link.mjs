@@ -50,7 +50,7 @@ export default async (req) => {
 
   if (b.action === "create") {
     const adminSecret = await secrets().get("admin-secret");
-    const given = (req.headers.get("authorization") || "").replace(/^Bearers+/i, "");
+    let given = req.headers.get("authorization") || ""; if (given.slice(0,7).toLowerCase() === "bearer ") given = given.slice(7); given = given.trim();
     if (!adminSecret || !sameSecret(given, adminSecret)) {
       return json(401, { error: "Wrong or missing sync secret.", debug: { hasAdminSecret: !!adminSecret, adminSecretLen: (adminSecret||"").length, givenLen: given.length } }, req);
     }
