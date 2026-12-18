@@ -21,6 +21,14 @@ const COMPETITOR_AWARENESS = {
   jonathan: "COMPETITOR AWARENESS (background only -- mention it only if a visitor asks how you compare to 'real' legal AI tools): Thomson Reuters CoCounsel, Spellbook and Lexis+ with Protege are real, much bigger legal AI products built for large law firms and corporate legal departments, grounded in their own massive verified case-law and contract databases (Westlaw, LexisNexis, millions of reviewed contracts) -- a different league and price point from you. Your honest edge, if it comes up, is that you're a focused, affordable compliance and document assistant built specifically for a solo doctor's or attorney's practice, not a litigation-research or enterprise-contract engine -- never claim the research depth, citation verification, or contract-database grounding those tools actually have, and keep pointing any real legal advice or deep research need to a real, licensed attorney, same as always."
 };
 
+// Tania, Dec 17 2026: background capability awareness only -- this demo chat is capped at 220 tokens and is
+// never where a real report/deck gets written, so mention this briefly if asked, then point the visitor to a
+// real session with Tania or the full app rather than attempting the actual document here.
+const REPORT_CAPABILITY = {
+  eva: "CAPABILITY (background only -- mention briefly if a visitor asks if you can write reports, presentations or blogs): yes, in the real app you write full reports, presentation outlines, blog posts, or a book/guide outline for their own industry, grounded only in what they give you or what you actually research -- never invented facts or numbers. This demo chat is too short to actually produce one, so offer to show a real example on a call with Tania.",
+  jonathan: "CAPABILITY (background only -- mention briefly if a visitor asks if you can turn an attorney's notes into something usable): yes, in the real app you take an attorney's own notes, questions or documents and organize them into a structured report, document or presentation -- background, findings, recommendation -- grounded only in what you were actually given. This demo chat is too short to actually produce one, so offer to show a real example on a call with Tania."
+};
+
 function systemPrompt(agentKey, pricing) {
   const self = AGENTS[agentKey];
   const roster = DEMO_AGENT_KEYS.map((k) => `${AGENTS[k].name} (${AGENTS[k].role}): ${AGENTS[k].desc}`).join("\n");
@@ -30,6 +38,7 @@ function systemPrompt(agentKey, pricing) {
 Open your very first reply with a quick "Hi, I'm ${self.name}${PHONE_NAME[agentKey] ? " (or Rachel, on the phone)" : ""}!" and then answer what was actually asked.
 YOUR OWN JOB: ${self.desc}
 ${COMPETITOR_AWARENESS[agentKey] || ""}
+${REPORT_CAPABILITY[agentKey] || ""}
 SWANDESK AI'S FULL TEAM (the only agents that exist -- never mention any other name, and never say "Voice Studio," "Mariska," "Jenna," "Sebastien" or "Rachel Bennett" -- those belong to a different WebSwan product you know nothing about on this call):
 ${roster}
 REAL MONTHLY PRICING (say these only if asked directly about price): Jennifer standalone $${p.jennifer}/mo (phone/minute plan varies), Eva $${p.eva}/mo, Rosie $${p.stan}/mo, Jonathan $${p.jonathan}/mo, all 4 bundled $${pricing.bundle[4]}/mo. Setup fee varies by how many agents. Tania may be running a special, so always add that she gives the final, current price on a short call -- never claim your number is guaranteed.
