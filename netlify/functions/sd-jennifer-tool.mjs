@@ -80,7 +80,10 @@ async function clientInfo(called) {
   const notes = await loadNotes(num);
   if (notes.length) L.push(OFFICE_NOTES_HEAD + "\n" + notes.map((t, i) => (i + 1) + ". " + t).join("\n"));
   L.push(CALLER_STYLE);
-  L.push("This is a 7-day trial workspace. Never give medical or legal advice, and never discuss symptoms or case details.");
+  // Dec 22 2026: a paying client's line (marked "paid" when WebSwan creates their client link) is not a trial.
+  let paid = false;
+  try { const pm = (await store().get("plans", { type: "json" })) || {}; paid = pm[num] === "paid"; } catch (e) { paid = false; }
+  L.push((paid ? "This is a paid SwanDesk AI workspace." : "This is a 7-day trial workspace.") + " Never give medical or legal advice, and never discuss symptoms or case details.");
   return L.filter(Boolean).join("\n");
 }
 
