@@ -19,6 +19,18 @@ const requests = () => getStore({ name: "swandesk-purchaserequests", consistency
 const linkKey = (id) => "link-" + id;
 const REQUESTS_KEY = "pending";
 
+// Plan index (Tania, Dec 22 2026): Jennifer's phone tool needs to know, by number, whether a line belongs to a PAID client or a trial,
+// so a paying client's Jennifer stops calling the workspace a "7-day trial". Kept as one small map: { "+16812936217": "paid" }.
+function normNum(num) { let d = String(num || "").replace(/\D/g, ""); if (d.length === 10) d = "1" + d; return /^1\d{10}$/.test(d) ? "+" + d : ""; }
+async function setPlanIndex(jnum, plan) {
+  try {
+    const n = normNum(jnum); if (!n) return;
+    const m = (await secrets().get("plans", { type: "json" })) || {};
+    if (plan === "paid") m[n] = "paid"; else delete m[n];
+    await secrets().setJSON("plans", m);
+  } catch (e) { /* the link still works; Jennifer just keeps the trial wording until this is saved again */ }
+}
+
 function corsHeaders(req) {
   const o = req.headers.get("origin") || "";
   const h = { "Content-Type": "application/json", "Cache-Control": "no-store", "Vary": "Origin" };
@@ -68,6 +80,7 @@ export default async (req) => {
       hours: clean(b.hours, 1000),
       trialDays: Number(b.trialDays) || 7,
       jennifer_number: clean(b.jennifer_number, 60),
+      plan: b.plan === "paid" ? "paid" : "demo",
       agents: (b.agents && typeof b.agents === "object") ? b.agents : {},
       createdAt: new Date().toISOString()
     };
@@ -78,6 +91,7 @@ export default async (req) => {
       if (!put || put.modified !== false) { id = candidate; break; }
     }
     if (!id) return json(500, { error: "Could not generate a unique link, please try again." }, req);
+    await setPlanIndex(record.jennifer_number, record.plan);
     return json(200, { ok: true, id, url: "https://swandesk-ai-demo.netlify.app/dashboard.html?id=" + id }, req);
   }
 
