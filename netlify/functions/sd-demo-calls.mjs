@@ -1,0 +1,140 @@
+// SwanDesk AI: lets a trial client see the calls Jennifer answered on THEIR OWN demo line, with the time, the
+// caller's number, Jennifer's message and the recording (Tania, Dec 21 2026, Dr. Darsine / RW Family Practice).
+// Same gate as sd-demo-link.mjs "lookup": the caller must send the demo link id AND the exact email on file for it.
+// A call is only ever shown or played if the number it DIALED is that client's own Jennifer number, so one trial
+// client can never see another client's calls even though one shared Jennifer agent answers for all of them.
+// Runs only when a client opens the Jennifer tab (no schedule, no cron cost).
+import { getStore } from "#blobs";
+
+const ALLOWED_ORIGINS = [
+  "https://taniad2169.github.io",
+  "https://swandesk-ai-demo.netlify.app",
+  "https://main--swandesk-ai-demo.netlify.app"
+];
+const API = "https://api.cartesia.ai";
+const V_READ = process.env.CARTESIA_READ_VERSION || "2026-08-14";
+const AGENT_NAME = "Jennifer Kennedy"; // the agent dedicated to SwanDesk trial clients (see sd-jennifer-admin.mjs)
+const DAYS = 14;
+
+const secrets = () => getStore({ name: "swandesk-jennifer", consistency: "strong" });
+const links = () => getStore({ name: "swandesk-demolinks", consistency: "strong" });
+
+function corsHeaders(req, extra) {
+  const o = req.headers.get("origin") || "";
+  const h = { "Content-Type": "application/json", "Cache-Control": "no-store", "Vary": "Origin", ...(extra || {}) };
+  if (ALLOWED_ORIGINS.includes(o)) {
+    h["Access-Control-Allow-Origin"] = o;
+    h["Access-Control-Allow-Headers"] = "Content-Type";
+    h["Access-Control-Allow-Methods"] = "POST, OPTIONS";
+  }
+  return h;
+}
+const json = (status, body, req) => new Response(JSON.stringify(body), { status, headers: corsHeaders(req) });
+
+const clean = (v, max) => String(v == null ? "" : v).slice(0, max || 200);
+// "+1 (415) 555-2671", "4155552671", "14155552671" -> "+14155552671"; anything else -> ""
+export function e164(num) {
+  let d = String(num || "").replace(/\D/g, "");
+  if (d.length === 10) d = "1" + d;
+  return /^1\d{10}$/.test(d) ? "+" + d : "";
+}
+export function pretty(num) {
+  const d = String(num || "").replace(/\D/g, "").slice(-10);
+  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : (String(num || "").trim() || "Unknown number");
+}
+// Keeps ONLY calls that dialed this client's number, newest first, in the shape the demo page shows.
+export function callsForLine(rawCalls, jnum, now) {
+  const want = e164(jnum);
+  if (!want) return [];
+  const out = [];
+  for (const c of Array.isArray(rawCalls) ? rawCalls : []) {
+    const t = c.telephony_params || {};
+    if (e164(t.to) !== want) continue;
+    const id = String(c.id || c.agent_call_id || "");
+    if (!/^[\w-]+$/.test(id)) continue;
+    const start = Date.parse(c.start_time || c.start || "") || 0;
+    const end = Date.parse(c.end_time || c.end || "") || start;
+    const secs = start && end >= start ? Math.round((end - start) / 1000) : 0;
+    out.push({
+      id,
+      at: start ? new Date(start).toISOString() : "",
+      caller: pretty(t.from),
+      secs,
+      done: !!(c.end_time || c.end) || /ended|completed|failed|no.?answer|busy/i.test(String(c.status || "")),
+      message: clean(c.summary, 1200).trim() || (secs < 8 ? "Hung up before leaving a message." : "No message summary was generated for this call.")
+    });
+  }
+  out.sort((a, b) => (b.at > a.at ? 1 : b.at < a.at ? -1 : 0));
+  return out.slice(0, 30);
+}
+
+async function cart(path) {
+  const r = await fetch(API + path, { headers: { Authorization: "Bearer " + process.env.CARTESIA_API_KEY, "X-API-Key": process.env.CARTESIA_API_KEY, "Cartesia-Version": V_READ } });
+  return r;
+}
+async function jenniferAgentId() {
+  const s = secrets();
+  const cached = await s.get("calls-agent-id");
+  if (cached) return cached;
+  let agents = [];
+  for (const path of ["/agents?limit=100", "/v1/agents?limit=100"]) {
+    try { const r = await cart(path); if (!r.ok) continue; const d = await r.json(); agents = Array.isArray(d) ? d : (d.data || d.agents || d.items || []); if (agents.length) break; } catch (e) { /* try next */ }
+  }
+  const want = AGENT_NAME.toLowerCase();
+  const m = agents.find((a) => a.name === AGENT_NAME) || agents.find((a) => a.name && String(a.name).toLowerCase().includes(want));
+  if (!m || !m.id) return "";
+  await s.set("calls-agent-id", m.id);
+  return m.id;
+}
+
+// Returns the client's own Jennifer number if the link id + email match, else an error response.
+async function verify(b, req) {
+  const id = clean(b.id, 40).trim();
+  const email = clean(b.email, 200).trim().toLowerCase();
+  if (!/^[A-Za-z0-9_-]{4,40}$/.test(id) || !email) return { err: json(400, { error: "Missing id or email." }, req) };
+  const record = await links().get("link-" + id, { type: "json" });
+  if (!record) return { err: json(404, { error: "This demo link is no longer valid." }, req) };
+  if (String(record.email || "").trim().toLowerCase() !== email) return { err: json(403, { error: "That email does not match our records for this demo." }, req) };
+  const jnum = e164(record.jennifer_number);
+  if (!jnum) return { err: json(200, { ok: true, calls: [], note: "Jennifer's number is not connected to this demo yet." }, req) };
+  return { jnum };
+}
+
+export default async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
+  if (req.method !== "POST") return json(405, { error: "POST only" }, req);
+  const origin = req.headers.get("origin") || "";
+  if (!ALLOWED_ORIGINS.includes(origin)) return json(403, { error: "Origin not allowed." }, req);
+  if (!process.env.CARTESIA_API_KEY) return json(503, { error: "Calls are not connected yet." }, req);
+  let b = {};
+  try { const t = await req.text(); if (t.length > 2000) return json(413, { error: "Too large." }, req); b = JSON.parse(t); } catch (e) { return json(400, { error: "Bad request." }, req); }
+
+  const v = await verify(b, req);
+  if (v.err) return v.err;
+
+  try {
+    if (b.action === "audio") {
+      const callId = clean(b.callId, 120);
+      if (!/^[\w-]+$/.test(callId)) return json(400, { error: "Bad call id." }, req);
+      // The call must have dialed THIS client's own number, or it is never played.
+      const meta = await cart("/agents/calls/" + encodeURIComponent(callId));
+      if (!meta.ok) return json(meta.status === 404 ? 404 : 502, { error: "No recording for this call." }, req);
+      const call = await meta.json();
+      const dialed = e164((call.telephony_params || {}).to);
+      if (!dialed || dialed !== v.jnum) return json(404, { error: "No recording for this call." }, req);
+      const r = await cart("/agents/calls/" + encodeURIComponent(callId) + "/audio");
+      if (!r.ok) return json(r.status === 404 ? 404 : 502, { error: r.status === 404 ? "The recording is not ready yet. Try again in a minute." : "Recording unavailable right now." }, req);
+      return new Response(r.body, { status: 200, headers: corsHeaders(req, { "Content-Type": r.headers.get("content-type") || "audio/wav" }) });
+    }
+
+    const agent = await jenniferAgentId();
+    if (!agent) return json(502, { error: "Jennifer's call log is not available right now." }, req);
+    const q = new URLSearchParams({ agent_id: agent, limit: "100", expand: "transcript", start_time_gte: new Date(Date.now() - DAYS * 86400000).toISOString() });
+    const r = await cart("/agents/calls?" + q.toString());
+    if (!r.ok) return json(502, { error: "Jennifer's call log is not available right now." }, req);
+    const d = await r.json();
+    return json(200, { ok: true, calls: callsForLine(d.data || d.calls || [], v.jnum), days: DAYS }, req);
+  } catch (e) {
+    return json(502, { error: "Jennifer's call log is not available right now." }, req);
+  }
+};
