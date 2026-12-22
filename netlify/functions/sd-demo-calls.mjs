@@ -44,15 +44,16 @@ export function pretty(num) {
   return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : (String(num || "").trim() || "Unknown number");
 }
 // Keeps ONLY calls that dialed this client's number, newest first, in the shape the demo page shows.
-export function callsForLine(rawCalls, jnum, now) {
+export function callsForLine(rawCalls, jnum, now, hidden) {
   const want = e164(jnum);
   if (!want) return [];
+  const skip = hidden instanceof Set ? hidden : new Set(Array.isArray(hidden) ? hidden : []);
   const out = [];
   for (const c of Array.isArray(rawCalls) ? rawCalls : []) {
     const t = c.telephony_params || {};
     if (e164(t.to) !== want) continue;
     const id = String(c.id || c.agent_call_id || "");
-    if (!/^[\w-]+$/.test(id)) continue;
+    if (!/^[\w-]+$/.test(id) || skip.has(id)) continue;
     const start = Date.parse(c.start_time || c.start || "") || 0;
     const end = Date.parse(c.end_time || c.end || "") || start;
     const secs = start && end >= start ? Math.round((end - start) / 1000) : 0;
@@ -67,6 +68,17 @@ export function callsForLine(rawCalls, jnum, now) {
   }
   out.sort((a, b) => (b.at > a.at ? 1 : b.at < a.at ? -1 : 0));
   return out.slice(0, 30);
+}
+
+// ---- Clearing calls from the client's own list (Tania, Dec 21 2026) ----
+// Calls stay on the list for 14 days. A client who has already listened can press "Clear from my list" on a call: its id is
+// remembered against THEIR OWN Jennifer number and left out of their list. This hides it from their view only; nothing is
+// deleted from WebSwan's side. Ids are kept for 30 days at most (calls older than 14 days never show anyway), 300 at most.
+const HIDE_MAX = 300, HIDE_DAYS = 30;
+export const hideKey = (jnum) => "hidden-" + String(jnum || "").replace(/\D/g, "");
+export function activeHidden(list, now) {
+  const cut = (now || Date.now()) - HIDE_DAYS * 86400000;
+  return (Array.isArray(list) ? list : []).filter((h) => h && typeof h.id === "string" && /^[\w-]+$/.test(h.id) && Number(h.at) > cut).slice(-HIDE_MAX);
 }
 
 // ---- "Tell Jennifer" office messages (Tania, Dec 21 2026) ----
@@ -151,6 +163,20 @@ export default async (req) => {
     }
   }
 
+  if (b.action === "calls_hide") {
+    try {
+      const callId = clean(b.callId, 120);
+      if (!/^[\w-]+$/.test(callId)) return json(400, { error: "Bad call id." }, req);
+      const s = secrets(), key = hideKey(v.jnum), now = Date.now();
+      const list = activeHidden(await s.get(key, { type: "json" }), now);
+      if (!list.some((h) => h.id === callId)) list.push({ id: callId, at: now });
+      await s.setJSON(key, activeHidden(list, now));
+      return json(200, { ok: true, hidden: callId }, req);
+    } catch (e) {
+      return json(502, { error: "That call could not be cleared right now. Please try again." }, req);
+    }
+  }
+
   if (!process.env.CARTESIA_API_KEY) return json(503, { error: "Calls are not connected yet." }, req);
 
   try {
@@ -174,7 +200,9 @@ export default async (req) => {
     const r = await cart("/agents/calls?" + q.toString());
     if (!r.ok) return json(502, { error: "Jennifer's call log is not available right now." }, req);
     const d = await r.json();
-    return json(200, { ok: true, calls: callsForLine(d.data || d.calls || [], v.jnum), days: DAYS }, req);
+    let hidden = [];
+    try { hidden = activeHidden(await secrets().get(hideKey(v.jnum), { type: "json" }), Date.now()).map((h) => h.id); } catch (e) { hidden = []; }
+    return json(200, { ok: true, calls: callsForLine(d.data || d.calls || [], v.jnum, Date.now(), hidden), days: DAYS }, req);
   } catch (e) {
     return json(502, { error: "Jennifer's call log is not available right now." }, req);
   }
