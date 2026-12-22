@@ -4,6 +4,7 @@
 // A call is only ever shown or played if the number it DIALED is that client's own Jennifer number, so one trial
 // client can never see another client's calls even though one shared Jennifer agent answers for all of them.
 // Runs only when a client opens the Jennifer tab (no schedule, no cron cost).
+import crypto from "node:crypto";
 import { getStore } from "#blobs";
 
 const ALLOWED_ORIGINS = [
@@ -68,6 +69,21 @@ export function callsForLine(rawCalls, jnum, now) {
   return out.slice(0, 30);
 }
 
+// ---- "Tell Jennifer" office messages (Tania, Dec 21 2026) ----
+// A trial client types a message for Jennifer in their own dashboard (for example "We are out until 4 PM tomorrow" or
+// "If Mr. Thomas John calls, tell him I got his message"). It is stored against THEIR OWN Jennifer number, expires at the
+// time they pick (or stays until they remove it), and sd-jennifer-tool.mjs hands it to Jennifer on every call as live
+// office notes that are separate from her script. Same gate as the call list: demo link id + the exact email on file.
+const NOTE_MAX = 400, NOTE_LIMIT = 8, NOTE_MAX_DAYS = 90;
+export const noteKey = (jnum) => "notes-" + String(jnum || "").replace(/\D/g, "");
+export function cleanNote(v) {
+  return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX);
+}
+export function activeNotes(list, now) {
+  return (Array.isArray(list) ? list : []).filter((n) => n && typeof n.text === "string" && n.text && (!n.until || n.until > now));
+}
+const noteOut = (n) => ({ id: n.id, text: n.text, until: n.until || 0, at: n.at || 0 });
+
 async function cart(path) {
   const r = await fetch(API + path, { headers: { Authorization: "Bearer " + process.env.CARTESIA_API_KEY, "X-API-Key": process.env.CARTESIA_API_KEY, "Cartesia-Version": V_READ } });
   return r;
@@ -96,7 +112,7 @@ async function verify(b, req) {
   if (!record) return { err: json(404, { error: "This demo link is no longer valid." }, req) };
   if (String(record.email || "").trim().toLowerCase() !== email) return { err: json(403, { error: "That email does not match our records for this demo." }, req) };
   const jnum = e164(record.jennifer_number);
-  if (!jnum) return { err: json(200, { ok: true, calls: [], note: "Jennifer's number is not connected to this demo yet." }, req) };
+  if (!jnum) return { err: json(200, { ok: true, calls: [], notes: [], note: "Jennifer's number is not connected to this demo yet." }, req) };
   return { jnum };
 }
 
@@ -105,12 +121,37 @@ export default async (req) => {
   if (req.method !== "POST") return json(405, { error: "POST only" }, req);
   const origin = req.headers.get("origin") || "";
   if (!ALLOWED_ORIGINS.includes(origin)) return json(403, { error: "Origin not allowed." }, req);
-  if (!process.env.CARTESIA_API_KEY) return json(503, { error: "Calls are not connected yet." }, req);
   let b = {};
   try { const t = await req.text(); if (t.length > 2000) return json(413, { error: "Too large." }, req); b = JSON.parse(t); } catch (e) { return json(400, { error: "Bad request." }, req); }
 
   const v = await verify(b, req);
   if (v.err) return v.err;
+
+  if (b.action === "notes_list" || b.action === "notes_add" || b.action === "notes_remove") {
+    try {
+      const s = secrets(), key = noteKey(v.jnum), now = Date.now();
+      let list = activeNotes(await s.get(key, { type: "json" }), now);
+      if (b.action === "notes_add") {
+        const text = cleanNote(b.text);
+        if (!text) return json(400, { error: "Type your message for Jennifer first." }, req);
+        const until = Math.floor(Number(b.until)) || 0;
+        if (until && until <= now) return json(400, { error: "That end time has already passed. Pick a time in the future." }, req);
+        if (until && until > now + NOTE_MAX_DAYS * 86400000) return json(400, { error: "Pick an end time within 90 days." }, req);
+        if (list.length >= NOTE_LIMIT) return json(400, { error: "You can keep up to " + NOTE_LIMIT + " messages at a time. Remove one first." }, req);
+        list.push({ id: crypto.randomBytes(5).toString("hex"), text, until, at: now });
+        await s.setJSON(key, list);
+      } else if (b.action === "notes_remove") {
+        const nid = clean(b.noteId, 40);
+        list = list.filter((n) => n.id !== nid);
+        await s.setJSON(key, list);
+      }
+      return json(200, { ok: true, notes: list.map(noteOut), max: NOTE_MAX, limit: NOTE_LIMIT }, req);
+    } catch (e) {
+      return json(502, { error: "Your messages could not be saved right now. Please try again." }, req);
+    }
+  }
+
+  if (!process.env.CARTESIA_API_KEY) return json(503, { error: "Calls are not connected yet." }, req);
 
   try {
     if (b.action === "audio") {
