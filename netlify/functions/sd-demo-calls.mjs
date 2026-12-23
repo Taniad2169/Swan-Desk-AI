@@ -183,6 +183,11 @@ export default async (req) => {
     if (b.action === "audio") {
       const callId = clean(b.callId, 120);
       if (!/^[\w-]+$/.test(callId)) return json(400, { error: "Bad call id." }, req);
+      // Tania, Dec 23 2026: a call the office cleared from its list must not be playable either, not just hidden from the list.
+      // If the cleared-calls list cannot be read, refuse rather than risk playing a call that was cleared.
+      let clearedIds = [];
+      try { clearedIds = activeHidden(await secrets().get(hideKey(v.jnum), { type: "json" }), Date.now()).map((h) => h.id); } catch (e) { return json(502, { error: "Recording unavailable right now." }, req); }
+      if (clearedIds.includes(callId)) return json(404, { error: "No recording for this call." }, req);
       // The call must have dialed THIS client's own number, or it is never played.
       const meta = await cart("/agents/calls/" + encodeURIComponent(callId));
       if (!meta.ok) return json(meta.status === 404 ? 404 : 502, { error: "No recording for this call." }, req);
