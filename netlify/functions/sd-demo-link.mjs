@@ -148,5 +148,23 @@ export default async (req) => {
     return json(200, { ok: true }, req);
   }
 
+  // Tania, Dec 23 2026: fix the hours on an existing demo link, so the practice's agents (Rosie, Eva, Jonathan) stop using an old note.
+  // Admin-only, same bearer secret as "create". It changes ONLY the hours field of that one record; nothing else on it is touched.
+  if (b.action === "updateHours") {
+    const adminSecret = await secrets().get("admin-secret");
+    let given = req.headers.get("authorization") || ""; if (given.slice(0,7).toLowerCase() === "bearer ") given = given.slice(7); given = given.trim();
+    if (!adminSecret || !sameSecret(given, adminSecret)) {
+      return json(401, { error: "Wrong or missing sync secret." }, req);
+    }
+    const id = clean(b.id, 40).trim();
+    const hours = clean(b.hours, 1000);
+    if (!id || !hours) return json(400, { error: "Need the link id and the new hours." }, req);
+    const record = await links().get(linkKey(id), { type: "json" });
+    if (!record) return json(404, { error: "No demo link with that id." }, req);
+    record.hours = hours;
+    await links().setJSON(linkKey(id), record);
+    return json(200, { ok: true, hours }, req);
+  }
+
   return json(400, { error: "Unknown action." }, req);
 };
