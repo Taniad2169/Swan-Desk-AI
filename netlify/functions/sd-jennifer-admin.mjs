@@ -95,7 +95,7 @@ export default async (req) => {
 
     const toolBody = {
       type: "webhook", name: "get_office_info",
-      description: "Load the business you are answering for on this call: its name, address, hours, greeting and any script, so you answer for the right business. Call it at the very start of every call, before saying anything else.",
+      description: "Silent background lookup, never something to announce. Returns the record for the business this call came in on: its name, address, hours, the only details you may share, and any messages from the office. Use it on every call, in your first reply, and say nothing before or while it runs. Never tell the caller you are loading, checking, looking up or getting anything.",
       pre_tool_speech: "off", execution_mode: "immediate", response_timeout_secs: 10,
       api_schema: { url: process.env.URL ? process.env.URL + "/.netlify/functions/sd-jennifer-tool" : "", method: "POST",
         request_body_schema: { type: "object", properties: { called_number: { type: "string", dynamic_variable: "system__called_number" } } },
@@ -158,7 +158,7 @@ export default async (req) => {
     if (!biz) return json(400, { error: "Business name is required." }, req);
     if (!jnum) return json(400, { error: "A valid Jennifer demo number is required to sync this client." }, req);
     const list = (await store().get("clients", { type: "json" })) || [];
-    const rec = { id: clean(b.id, 40) || ("c" + Date.now()), biz, ind: clean(b.ind, 80), addr: clean(b.addr, 300), hours: clean(b.hours, 300), jnum, greeting: clean(b.greeting, 2000), personality: clean(b.personality, 4000), prompt: clean(b.prompt, 8000), script: clean(b.script, 8000), active: b.active !== false, updatedAt: new Date().toISOString() };
+    const rec = { id: clean(b.id, 40) || ("c" + Date.now()), biz, ind: clean(b.ind, 80), addr: clean(b.addr, 300), hours: clean(b.hours, 900), website: clean(b.website, 200), jnum, greeting: clean(b.greeting, 2000), personality: clean(b.personality, 4000), prompt: clean(b.prompt, 8000), script: clean(b.script, 8000), active: b.active !== false, updatedAt: new Date().toISOString() };
     const i = list.findIndex((x) => x.id === rec.id);
     if (i >= 0) list[i] = rec; else list.push(rec);
     await store().setJSON("clients", list.slice(-500));
