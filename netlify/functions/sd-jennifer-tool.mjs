@@ -82,6 +82,14 @@ async function loadNotes(num) {
   } catch (e) { return []; }
 }
 
+// Tania, Dec 23 2026: Jennifer did not know today's date, so a caller asking "what is your schedule for today?" got "I don't have that
+// information". Every call now starts with today's date and time at the office, so she can pick the right day from the hours she already has.
+function todayLine(tz) {
+  let now;
+  try { now = new Date().toLocaleString("en-US", { timeZone: tz || "America/New_York", weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; }
+  return "TODAY: it is " + now + " at the office. When a caller asks about today, tomorrow, tonight, a weekday or a date, use this to pick the right day from the hours above and answer for that day directly, like a human receptionist who always knows the date. Never say you do not have the schedule when the hours above list that day. If a day is listed without a time (for example, walk-ins welcome), say exactly what is listed and offer to take a message so the office can confirm the time.";
+}
+
 async function clientInfo(called) {
   const num = norm(called);
   if (!num) return "No client is connected to this line yet. Say: \"Thank you for calling, this is Jennifer.\" Take the caller's name, number and message, and say the office will call them back.";
@@ -103,6 +111,7 @@ async function clientInfo(called) {
   // The live website read was removed from the call path (Dec 22): it added up to 3.5 seconds of dead air. Hours come from the office record.
   const notes = await loadNotes(num);
   if (notes.length) L.push(OFFICE_NOTES_HEAD + "\n" + notes.map((t, i) => (i + 1) + ". " + t).join("\n"));
+  if (typeof c !== "undefined") { const td = todayLine(c && c.tz); if (td) L.push(td); }
   L.push(CALLER_STYLE);
   // Dec 22 2026: a paying client's line (marked "paid" when WebSwan creates their client link) is not a trial.
   let paid = false;
