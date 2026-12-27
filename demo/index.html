@@ -12,7 +12,7 @@
 .hero .in{max-width:1150px;margin:0 auto;display:grid;grid-template-columns:1.05fr 1fr;gap:28px;align-items:center}
 .hero h2{font-size:2.1rem;margin:0 0 8px;line-height:1.15}.hero p{opacity:.92;margin:0 0 16px}
 .hero .cta{display:flex;gap:10px;flex-wrap:wrap}.hero .btn.wh{color:#fff}
-.vid{position:relative;background:#000;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.35);aspect-ratio:16/10}
+.vid{position:relative;background:#000;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.35);aspect-ratio:9/16;max-width:420px;margin:0 auto}
 .vid video{width:100%;height:100%;display:block;object-fit:contain}
 .vid .sndbtn{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:rgba(15,42,74,.92);color:#fff;border:0;border-radius:999px;padding:11px 18px;font:700 14px/1 inherit;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);z-index:3;animation:sndpulse 1.6s ease-in-out infinite}
 @keyframes sndpulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.06)}}
@@ -137,8 +137,11 @@
 </main>
 <footer>SwanDesk AI · A WebSwan Digital Solutions platform<br><span style="font-size:.78rem;opacity:.85">AI agents can make mistakes -- always double-check anything important before you rely on it. Jonathan is an AI assistant, not a licensed attorney: have a licensed attorney review legal matters, and he will tell you to consult one whenever it matters.</span></footer>
 <script>
-// The promo video. Set VIDEO_URL to the hosted MP4 (or a YouTube embed link).
-const VIDEO_URL = "https://v3b.fal.media/files/b/0ab15b16/u5wwnKIxHoeSqaKwEqWM0_SwanDesk-AI-Tania-voice.mp4";
+// The promo video. Tania, Dec 27 2026: new vertical 7-days video plays first (once), then the
+// original fal.media video follows and loops -- both kept, new one leads. Set VIDEO_URL to the
+// hosted MP4 (or a YouTube embed link) to go back to a single video.
+const VIDEO_URL = "";
+const VIDEO_PLAYLIST = ["swandesk-ai-7days.mp4", "https://v3b.fal.media/files/b/0ab15b16/u5wwnKIxHoeSqaKwEqWM0_SwanDesk-AI-Tania-voice.mp4"];
 if (VIDEO_URL) {
   const box = document.getElementById("vidBox");
   if (/youtube\.com|youtu\.be/.test(VIDEO_URL)) {
@@ -158,6 +161,30 @@ if (VIDEO_URL) {
     // if the browser allowed unmuted autoplay outright, drop the badge
     v.addEventListener("volumechange", function(){ if (!v.muted && snd) snd.remove(); });
   }
+} else if (VIDEO_PLAYLIST && VIDEO_PLAYLIST.length) {
+  const box = document.getElementById("vidBox");
+  box.innerHTML = '<video id="swanVid" autoplay muted controls playsinline preload="auto" src="' + VIDEO_PLAYLIST[0] + '"></video>'
+    + '<button class="sndbtn" id="swanSnd" aria-label="Turn on sound">🔊 Tap for sound</button>';
+  var v = document.getElementById("swanVid"), snd = document.getElementById("swanSnd");
+  var idx = 0;
+  var tryPlay = function(){ var p = v.play(); if (p && p.catch) p.catch(function(){}); };
+  tryPlay();
+  // Each clip in the playlist can be a different shape (this new one's vertical 9:16; the older
+  // one may not be), so size the box to whichever clip is actually playing instead of assuming one.
+  v.addEventListener("loadedmetadata", function(){
+    if (v.videoWidth && v.videoHeight) box.style.aspectRatio = v.videoWidth + "/" + v.videoHeight;
+  });
+  // Advance through the playlist once each; loop forever on the last entry so it doesn't just stop.
+  v.addEventListener("ended", function(){
+    idx++;
+    if (idx < VIDEO_PLAYLIST.length) { v.src = VIDEO_PLAYLIST[idx]; tryPlay(); }
+    else { v.loop = true; tryPlay(); }
+  });
+  var on = function(){ v.muted = false; v.volume = 1; tryPlay(); if (snd) snd.remove();
+    ["pointerdown","touchstart","keydown","scroll"].forEach(function(e){ window.removeEventListener(e, on, true); }); };
+  ["pointerdown","touchstart","keydown","scroll"].forEach(function(e){ window.addEventListener(e, on, { capture:true, once:false, passive:true }); });
+  if (snd) snd.addEventListener("click", function(ev){ ev.stopPropagation(); on(); });
+  v.addEventListener("volumechange", function(){ if (!v.muted && snd) snd.remove(); });
 }
 </script>
 </body>
