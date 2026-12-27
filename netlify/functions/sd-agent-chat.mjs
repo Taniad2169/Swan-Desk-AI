@@ -7,6 +7,7 @@
 // scoped to SwanDesk AI only -- it has no knowledge of Voice Studio, Mariska, Jenna, Sebastien or any other
 // WebSwan product, so it can never hand a prospect the wrong name or number.
 import { sameSite, json, clean, AGENTS, getPricing } from "../lib/core.mjs";
+import { chargeDemoChat } from "../lib/demo-usage.mjs";
 
 const DEMO_AGENT_KEYS = ["jennifer", "eva", "stan", "jonathan"];
 // Tania, Dec 27 2026: how every SwanDesk agent carries itself, added to every demo system prompt below.
@@ -91,6 +92,12 @@ export default async (req) => {
   const question = clean(b.question, 400);
   const name = AGENTS[agentKey].name;
   if (!question) return json(400, { error: "Ask " + name + " something first." });
+
+  // Tania, Dec 27 2026: each demo link gets a sensible message cap (see ../lib/demo-usage.mjs) so one link
+  // being passed around, or left open, can't run up AI costs. Degrades to the same friendly on-brand line
+  // other failures here use, rather than a bare error, since a prospect clicking around shouldn't see one.
+  const usage = await chargeDemoChat(b.token);
+  if (!usage.ok) return json(200, { answer: usage.error });
 
   const anthropicKey = process.env.ANTHROPIC_API_KEY, openaiKey = process.env.OPENAI_API_KEY;
   if (!anthropicKey && !openaiKey) {

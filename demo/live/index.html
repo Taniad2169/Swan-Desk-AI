@@ -123,7 +123,7 @@ input,textarea,select,[contenteditable],[data-selectable]{-webkit-user-select:te
   <section class="card ended">
     <div class="ico">🔒</div>
     <h2 id="endedTitle">This demo has ended</h2>
-    <p class="muted" id="endedMsg">Demo links are good for 2 hours from when they're first opened, and this one has closed. Ask WebSwan for a new link, or book a call below.</p>
+    <p class="muted" id="endedMsg">Demo links are good for 24 hours from when they're first opened, and this one has closed. Ask WebSwan for a new link, or book a call below.</p>
     <a class="btn" href="mailto:designs@thewebswan.com?subject=SwanDesk%20AI%20demo">Book your free demo</a>
   </section>
 </main>
@@ -275,7 +275,7 @@ function speak(text) {
 }
 async function askAgent(agentKey, question, onReply) {
   try {
-    const r = await fetch("/.netlify/functions/sd-agent-chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent: agentKey, question }) });
+    const r = await fetch("/.netlify/functions/sd-agent-chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent: agentKey, question, token }) });
     const j = await r.json().catch(() => ({}));
     const answer = j.answer || "Sorry, I didn't catch that -- mind trying again?";
     onReply(answer);

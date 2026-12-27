@@ -1,18 +1,16 @@
 // SwanDesk AI demo links (Tania, Nov 27): a one-time link she can send to a prospect so they can click around a
 // real (but sample) SwanDesk dashboard for themselves -- no Google account needed, since the recipient usually
-// isn't a client yet. The link works for exactly 2 hours from the moment it is FIRST opened, never resets, and
-// never works again once that window closes or Tania revokes it. It never shows a real client's data: everyone
-// who opens a demo link sees the same fixed sample workspace (Jennifer answering calls, Eva paused, Rosie and
-// Jonathan available to add), matching the same picture already shown on the public demo page's mock preview.
+// isn't a client yet. The link works for 24 hours from the moment it is FIRST opened (Tania, Dec 27 2026: not a
+// fixed window from creation -- "busy people rarely get a free 2 hours right when the link arrives"), never
+// resets, and never works again once that window closes, its message limit is reached (see ../lib/demo-usage.mjs),
+// or Tania revokes it. It never shows a real client's data: everyone who opens a demo link sees the same fixed
+// sample workspace (Jennifer answering calls, Eva paused, Rosie and Jonathan available to add), matching the
+// same picture already shown on the public demo page's mock preview.
 // Pause/Resume on the demo page itself is purely cosmetic (handled client-side, nothing saved here) -- there is
 // nothing real to protect in a sample workspace, so there's no server round-trip needed for it.
 import crypto from "node:crypto";
 import { whoIs, isAdmin, sameSite, json, clean, AGENTS } from "../lib/core.mjs";
-import { getStore } from "@netlify/blobs";
-
-const demos = () => getStore({ name: "swandesk-demos", consistency: "strong" });
-const DEMO_MS = 2 * 60 * 60 * 1000; // exactly 2 hours, clock starts at first open
-const key = (t) => "demo-" + t;
+import { demos, demoKey as key, DEMO_MS } from "../lib/demo-usage.mjs";
 
 // The fixed sample workspace every demo link shows -- same picture as the public demo page's own mock preview
 // (Jennifer active, Eva paused, Rosie and Jonathan locked/available), so nothing here depends on or exposes a
@@ -61,7 +59,7 @@ export default async (req) => {
 
   if (b.action === "create") {
     const token = crypto.randomBytes(18).toString("base64url");
-    const record = { token, label: clean(b.label, 120), createdAt: new Date().toISOString(), createdBy: who, startedAt: null, expiresAt: null, status: "pending" };
+    const record = { token, label: clean(b.label, 120), createdAt: new Date().toISOString(), createdBy: who, startedAt: null, expiresAt: null, status: "pending", msgCount: 0 };
     await demos().setJSON(key(token), record, { onlyIfNew: true });
     const origin = req.headers.get("origin") || new URL(req.url).origin;
     return json(200, { ok: true, token, url: origin + "/demo/live/?t=" + token });

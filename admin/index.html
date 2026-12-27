@@ -57,8 +57,8 @@ input,textarea,select,[contenteditable],[data-selectable]{-webkit-user-select:te
     <button class="btn" id="nGo">Create client workspace</button>
   </section>
 
-  <section class="card"><h2>🎬 2-hour demo link</h2>
-    <p class="muted">Creates a one-time link to the sample SwanDesk dashboard (not a real client's data) for a prospect to click around on their own, no Google account needed. The clock starts the moment they open it, runs for exactly 2 hours, and the link never works again after that -- whether it ran out or you revoked it below.</p>
+  <section class="card"><h2>🎬 24-hour demo link</h2>
+    <p class="muted">Creates a one-time link to the sample SwanDesk dashboard (not a real client's data) for a prospect to click around on their own, no Google account needed. The clock starts the moment they open it (not when you create it), runs for 24 hours, and the link never works again after that -- whether it ran out, it hit its message limit, or you revoked it below.</p>
     <div class="row"><div class="f"><label for="dmLabel">Who's this for? (your own note, optional)</label><input id="dmLabel" placeholder="Dr. Conger, Conger Chiropractic"></div></div>
     <button class="btn" id="dmGo">Create demo link</button>
     <div id="dmResult" class="muted" style="margin-top:8px"></div>
@@ -240,12 +240,14 @@ async function loadVault(box, v) {
 }
 async function load() { try { D = await SD.api("sd-admin", { action: "list" }); drawReqs(); drawList(); if (!$("nA").innerHTML) drawNew(); drawPrices(); drawPartners(); } catch (e) { toast(e.message); } loadDemos(); }
 
-// ---------- 2-hour demo links ----------
+// ---------- 24-hour demo links ----------
 function demoStatusText(d) {
   if (d.status === "expired") return d.startedAt ? "Ended" : "Revoked (never opened)";
   if (d.status === "pending") return "Not opened yet";
   const left = (d.expiresAt || 0) - Date.now();
-  return left > 0 ? "Live -- " + Math.max(1, Math.round(left / 60000)) + " min left" : "Ending…";
+  const used = d.msgCount || 0;
+  const timeTxt = left <= 0 ? "Ending…" : left >= 3600000 ? "Live -- " + Math.max(1, Math.round(left / 3600000)) + " hr left" : "Live -- " + Math.max(1, Math.round(left / 60000)) + " min left";
+  return left > 0 ? timeTxt + " · " + used + " msg" + (used === 1 ? "" : "s") : timeTxt;
 }
 async function loadDemos() {
   try {
@@ -264,7 +266,7 @@ $("dmGo").onclick = async () => {
   try {
     const r = await SD.api("sd-demo", { action: "create", label: $("dmLabel").value });
     $("dmLabel").value = "";
-    $("dmResult").innerHTML = `✅ <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a> <button class="btn ghost sm" id="dmCopyNow">Copy</button> <span class="muted">— good for 2 hours from when they open it.</span>`;
+    $("dmResult").innerHTML = `✅ <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a> <button class="btn ghost sm" id="dmCopyNow">Copy</button> <span class="muted">— good for 24 hours from when they open it.</span>`;
     $("dmCopyNow").onclick = () => navigator.clipboard.writeText(r.url).then(() => toast("Link copied"));
     loadDemos();
   } catch (e) { toast(e.message); }
