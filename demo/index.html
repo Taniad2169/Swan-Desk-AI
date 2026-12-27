@@ -163,12 +163,15 @@ if (VIDEO_URL) {
   }
 } else if (VIDEO_PLAYLIST && VIDEO_PLAYLIST.length) {
   const box = document.getElementById("vidBox");
-  box.innerHTML = '<video id="swanVid" autoplay muted controls playsinline preload="auto" src="' + VIDEO_PLAYLIST[0] + '"></video>'
+  box.innerHTML = '<video id="swanVid" autoplay muted controls playsinline preload="auto" poster="swandesk-ai-7days-poster.png" src="' + VIDEO_PLAYLIST[0] + '"></video>'
     + '<button class="sndbtn" id="swanSnd" aria-label="Turn on sound">🔊 Tap for sound</button>';
   var v = document.getElementById("swanVid"), snd = document.getElementById("swanSnd");
   var idx = 0;
   var tryPlay = function(){ var p = v.play(); if (p && p.catch) p.catch(function(){}); };
   tryPlay();
+  // Clear the poster once real playback starts, so it can't flash back in when we swap src to the
+  // second clip (some browsers briefly show the poster again right after a src change).
+  v.addEventListener("playing", function(){ v.removeAttribute("poster"); }, { once: true });
   // Each clip in the playlist can be a different shape (this new one's vertical 9:16; the older
   // one may not be), so size the box to whichever clip is actually playing instead of assuming one.
   v.addEventListener("loadedmetadata", function(){
