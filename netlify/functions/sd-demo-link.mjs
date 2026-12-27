@@ -4,8 +4,14 @@
 // "lookup" is public but requires the caller to submit the exact email on file for that
 // id before the stored payload (business info, agent prompts, etc) is returned. This keeps
 // the business data out of the URL itself, unlike the old #setup=<base64> links.
+// "ownerPreview" (Tania, Dec 26 2026) is the other way in: no client email needed, but ONLY
+// for Tania herself -- it checks a real, server-verified Google sign-in (the same whoIs/isAdmin
+// used by the paid-tenant admin app in core.mjs) before handing back a client's demo payload,
+// so viewing a client's workspace with no 7-day limit can never be reached with a password
+// someone made up in their own browser.
 import crypto from "node:crypto";
 import { getStore } from "#blobs";
+import { whoIs, isAdmin } from "../lib/core.mjs";
 
 const ALLOWED_ORIGINS = [
   "https://taniad2169.github.io",
@@ -105,6 +111,22 @@ export default async (req) => {
       return json(403, { error: "That email does not match our records for this demo. Please check with the office and try again." }, req);
     }
     const { email: _omit, createdAt: _omit2, ...payload } = record;
+    return json(200, { ok: true, payload }, req);
+  }
+
+  // Owner preview: Tania signs in with her real WebSwan Google account (Firebase ID token, verified
+  // server-side -- see netlify/lib/auth.mjs and core.mjs's ADMINS list) and can open any client's demo
+  // exactly as that client sees it, with no 7-day limit and no need for the client's own email. A Google
+  // account that isn't on the ADMINS list gets 403 here no matter what the calling page shows or allows.
+  if (b.action === "ownerPreview") {
+    let who;
+    try { who = await whoIs(req); } catch (e) { return json(401, { error: "Please sign in with your WebSwan Google account." }, req); }
+    if (!isAdmin(who)) return json(403, { error: "This Google account is not set up as a WebSwan administrator." }, req);
+    const id = clean(b.id, 40).trim();
+    if (!id) return json(400, { error: "Missing demo link id." }, req);
+    const record = await links().get(linkKey(id), { type: "json" });
+    if (!record) return json(404, { error: "No demo link with that id." }, req);
+    const { createdAt: _omit, ...payload } = record;
     return json(200, { ok: true, payload }, req);
   }
 

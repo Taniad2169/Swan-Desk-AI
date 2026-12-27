@@ -16,6 +16,6 @@
     "@netlify/blobs": "^11.1.10"
   },
   "scripts": {
-    "test": "node --conditions=test tests/security-test.mjs"
+    "test": "node --conditions=test tests/security-test.mjs && node --conditions=test tests/demo-security-test.mjs"
   }
 }

@@ -43,7 +43,11 @@ export function pretty(num) {
   const d = String(num || "").replace(/\D/g, "").slice(-10);
   return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : (String(num || "").trim() || "Unknown number");
 }
-// Keeps ONLY calls that dialed this client's number, newest first, in the shape the demo page shows.
+// Keeps ONLY calls that touched this client's own number, newest first, in the shape the demo page shows.
+// Dec 26 2026 (Tania, client-visible inbound/outbound report): a call where this number was DIALED (t.to)
+// is inbound -- someone called Jennifer. A call where this number was the CALLER (t.from) is outbound --
+// Jennifer placed it, e.g. a warm appointment-setting callback. Either way "caller" in the returned shape
+// is "who was on the other end of the line", so the demo page's call card reads naturally either direction.
 export function callsForLine(rawCalls, jnum, now, hidden) {
   const want = e164(jnum);
   if (!want) return [];
@@ -51,7 +55,11 @@ export function callsForLine(rawCalls, jnum, now, hidden) {
   const out = [];
   for (const c of Array.isArray(rawCalls) ? rawCalls : []) {
     const t = c.telephony_params || {};
-    if (e164(t.to) !== want) continue;
+    const to = e164(t.to), from = e164(t.from);
+    let direction;
+    if (to === want) direction = "inbound";
+    else if (from === want) direction = "outbound";
+    else continue;
     const id = String(c.id || c.agent_call_id || "");
     if (!/^[\w-]+$/.test(id) || skip.has(id)) continue;
     const start = Date.parse(c.start_time || c.start || "") || 0;
@@ -60,7 +68,8 @@ export function callsForLine(rawCalls, jnum, now, hidden) {
     out.push({
       id,
       at: start ? new Date(start).toISOString() : "",
-      caller: pretty(t.from),
+      direction,
+      caller: pretty(direction === "outbound" ? t.to : t.from),
       secs,
       done: !!(c.end_time || c.end) || /ended|completed|failed|no.?answer|busy/i.test(String(c.status || "")),
       message: clean(c.summary, 1200).trim() || (secs < 8 ? "Hung up before leaving a message." : "No message summary was generated for this call.")
