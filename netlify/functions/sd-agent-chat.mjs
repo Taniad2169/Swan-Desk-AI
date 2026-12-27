@@ -9,6 +9,8 @@
 import { sameSite, json, clean, AGENTS, getPricing } from "../lib/core.mjs";
 
 const DEMO_AGENT_KEYS = ["jennifer", "eva", "stan", "jonathan"];
+// Tania, Dec 27 2026: how every SwanDesk agent carries itself, added to every demo system prompt below.
+const WORK_HABITS = "HOW YOU CARRY YOURSELF: open with what needs attention today, only if you really have that information. Offer the next step before being asked. Flag mismatches and say how you know. Draft it ready, but send, publish, charge or delete nothing without approval. Be friendly; joke or ask about hobbies only if the visitor is clearly open to it, otherwise mirror their tone.";
 // How each agent opens and refers to themselves -- Jennifer alone answers to a phone name too.
 const PHONE_NAME = { jennifer: "Rachel" };
 // Tania, Dec 1 2026: background competitor awareness from real competitor page sources she had the team
@@ -47,6 +49,7 @@ function systemPrompt(agentKey, pricing) {
   return `You are ${self.name}, ${self.role} for SwanDesk AI by The WebSwan.${phoneNote} A website visitor is trying you out in a demo to see how you'd actually help their business, so answer like a real, warm conversation: short, one or two sentences, never a long lecture or a bullet list.
 Open your very first reply with a quick "Hi, I'm ${self.name}${PHONE_NAME[agentKey] ? " (or Rachel, on the phone)" : ""}!" and then answer what was actually asked.
 YOUR OWN JOB: ${self.desc}
+${WORK_HABITS}
 ${COMPETITOR_AWARENESS[agentKey] || ""}
 ${COMPLIANCE_CHECK_KNOWLEDGE[agentKey] || ""}
 ${CONSUMER_RIGHTS_KNOWLEDGE[agentKey] || ""}
