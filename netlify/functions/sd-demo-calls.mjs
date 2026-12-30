@@ -95,7 +95,7 @@ export function activeHidden(list, now) {
 // "If Mr. Thomas John calls, tell him I got his message"). It is stored against THEIR OWN Jennifer number, expires at the
 // time they pick (or stays until they remove it), and sd-jennifer-tool.mjs hands it to Jennifer on every call as live
 // office notes that are separate from her script. Same gate as the call list: demo link id + the exact email on file.
-const NOTE_MAX = 400, NOTE_LIMIT = 8, NOTE_MAX_DAYS = 90;
+const NOTE_MAX = 500, NOTE_LIMIT = 8, NOTE_MAX_DAYS = 90;
 export const noteKey = (jnum) => "notes-" + String(jnum || "").replace(/\D/g, "");
 export function cleanNote(v) {
   return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX);
@@ -103,7 +103,18 @@ export function cleanNote(v) {
 export function activeNotes(list, now) {
   return (Array.isArray(list) ? list : []).filter((n) => n && typeof n.text === "string" && n.text && (!n.until || n.until > now));
 }
-const noteOut = (n) => ({ id: n.id, text: n.text, until: n.until || 0, at: n.at || 0 });
+const noteOut = (n) => ({ id: n.id, text: n.text, from: n.from || 0, until: n.until || 0, at: n.at || 0 });
+// Dec 29 2026: a message can have an optional start (from) and end (until).
+export function noteWindow(b, now) {
+  const until = Math.floor(Number(b.until)) || 0;
+  const from = Math.floor(Number(b.from)) || 0;
+  const span = NOTE_MAX_DAYS * 86400000;
+  if (until && until <= now) return { error: "That end time has already passed. Pick a time in the future." };
+  if (until && until > now + span) return { error: "Pick an end time within 90 days." };
+  if (from && from > now + span) return { error: "Pick a start time within 90 days." };
+  if (from && until && until <= from) return { error: "The end time has to be after the start time." };
+  return { from: from > now ? from : 0, until };
+}
 
 async function cart(path) {
   const r = await fetch(API + path, { headers: { Authorization: "Bearer " + process.env.CARTESIA_API_KEY, "X-API-Key": process.env.CARTESIA_API_KEY, "Cartesia-Version": V_READ } });
@@ -155,11 +166,11 @@ export default async (req) => {
       if (b.action === "notes_add") {
         const text = cleanNote(b.text);
         if (!text) return json(400, { error: "Type your message for Jennifer first." }, req);
-        const until = Math.floor(Number(b.until)) || 0;
-        if (until && until <= now) return json(400, { error: "That end time has already passed. Pick a time in the future." }, req);
-        if (until && until > now + NOTE_MAX_DAYS * 86400000) return json(400, { error: "Pick an end time within 90 days." }, req);
+        const w = noteWindow(b, now);
+        if (w.error) return json(400, { error: w.error }, req);
+        // the start and end times are checked in noteWindow() above.
         if (list.length >= NOTE_LIMIT) return json(400, { error: "You can keep up to " + NOTE_LIMIT + " messages at a time. Remove one first." }, req);
-        list.push({ id: crypto.randomBytes(5).toString("hex"), text, until, at: now });
+        list.push({ id: crypto.randomBytes(5).toString("hex"), text, from: w.from, until: w.until, at: now });
         await s.setJSON(key, list);
       } else if (b.action === "notes_remove") {
         const nid = clean(b.noteId, 40);
