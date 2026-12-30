@@ -16,7 +16,8 @@ import { whoIs, isAdmin } from "../lib/core.mjs";
 const ALLOWED_ORIGINS = [
   "https://taniad2169.github.io",
   "https://swandesk-ai-demo.netlify.app",
-  "https://main--swandesk-ai-demo.netlify.app"
+  "https://main--swandesk-ai-demo.netlify.app",
+  "https://swandeskai.thewebswan.com"
 ];
 
 const secrets = () => getStore({ name: "swandesk-jennifer", consistency: "strong" });
