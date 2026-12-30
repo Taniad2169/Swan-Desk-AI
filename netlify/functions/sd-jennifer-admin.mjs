@@ -10,7 +10,7 @@
 import crypto from "node:crypto";
 import { getStore } from "#blobs";
 
-const ALLOWED_ORIGINS = ["https://taniad2169.github.io", "https://swandesk-ai-demo.netlify.app", "https://main--swandesk-ai-demo.netlify.app"];
+const ALLOWED_ORIGINS = ["https://taniad2169.github.io", "https://swandesk-ai-demo.netlify.app", "https://main--swandesk-ai-demo.netlify.app", "https://swandeskai.thewebswan.com"];
 function corsHeaders(req) {
   const o = req.headers.get("origin") || "";
   const h = { "Content-Type": "application/json", "Cache-Control": "no-store", "Vary": "Origin" };
