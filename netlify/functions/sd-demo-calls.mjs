@@ -10,7 +10,8 @@ import { getStore } from "#blobs";
 const ALLOWED_ORIGINS = [
   "https://taniad2169.github.io",
   "https://swandesk-ai-demo.netlify.app",
-  "https://main--swandesk-ai-demo.netlify.app"
+  "https://main--swandesk-ai-demo.netlify.app",
+  "https://swandeskai.thewebswan.com"
 ];
 const API = "https://api.cartesia.ai";
 const V_READ = process.env.CARTESIA_READ_VERSION || "2026-08-14";
